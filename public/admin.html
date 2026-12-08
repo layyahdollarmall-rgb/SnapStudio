@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SnapStudio 1:1 — Admin Panel</title>
+  <style>
+    body { background: #0b0e14; color: #f3f4f6; font-family: 'Segoe UI', sans-serif; padding: 30px; max-width: 780px; margin: 0 auto; }
+    .card { background: #131823; border: 1px solid #263044; border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+    h2 { margin-top: 0; color: #f59e0b; }
+    input, button { padding: 10px 12px; border-radius: 8px; border: 1px solid #334155; background: #0b0e14; color: #fff; font-size: 13px; }
+    button { background: #f59e0b; color: #000; font-weight: 700; cursor: pointer; border: none; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid #263044; }
+    .del-btn { background: #dc2626; color: #fff; padding: 5px 10px; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>🔐 SnapStudio 1:1 — Key Admin Panel</h2>
+    <div class="row">
+      <input type="password" id="pass" placeholder="Admin Password (default: mahi2026)" style="flex:1;" />
+      <button onclick="loadAllKeys()">Login / Refresh</button>
+    </div>
+  </div>
+
+  <div class="card" id="manageBox" style="display:none;">
+    <h3 style="margin-top:0;">Generate New Client Key</h3>
+    <div class="row">
+      <input type="text" id="label" placeholder="Client Name (e.g. Ali Store)" style="flex:1;" />
+      <input type="number" id="credits" value="100" style="width:110px;" />
+      <button onclick="createKey()">+ Generate Key</button>
+    </div>
+    <table>
+      <thead><tr><th>Access Key</th><th>Client</th><th>Credits Left</th><th>Action</th></tr></thead>
+      <tbody id="keyRows"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const getPass = () => document.getElementById('pass').value;
+    async function loadAllKeys() {
+      const r = await fetch('/api/admin/keys', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: getPass() })
+      });
+      const d = await r.json();
+      if (!r.ok) return alert(d.error || 'Login failed');
+      document.getElementById('manageBox').style.display = 'block';
+      const tbody = document.getElementById('keyRows');
+      tbody.innerHTML = '';
+      Object.entries(d.keys).forEach(([k, v]) => {
+        tbody.innerHTML += `<tr>
+          <td style="font-weight:700;color:#fbbf24;">${k}</td>
+          <td>${v.label}</td>
+          <td style="font-weight:700;color:#34d399;">${v.credits}</td>
+          <td><button class="del-btn" onclick="delKey('${k}')">Delete</button></td>
+        </tr>`;
+      });
+    }
+    async function createKey() {
+      const r = await fetch('/api/admin/create-key', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          password: getPass(),
+          label: document.getElementById('label').value || 'Client',
+          credits: document.getElementById('credits').value
+        })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        alert('Created Key: ' + d.key);
+        loadAllKeys();
+      }
+    }
+    async function delKey(key) {
+      if (!confirm('Delete ' + key + '?')) return;
+      await fetch('/api/admin/delete-key', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: getPass(), key })
+      });
+      loadAllKeys();
+    }
+  </script>
+</body>
+</html>

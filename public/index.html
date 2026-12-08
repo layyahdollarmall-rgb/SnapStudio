@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnapStudio 1:1 — AI Commercial Product Studio</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131823;
+      --card: #1a2130;
+      --border: #263044;
+      --accent: #f59e0b;
+      --accent-hover: #fbbf24;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+
+    header {
+      height: 54px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; }
+    .brand-icon {
+      width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #f59e0b, #ea580c);
+      display: grid; place-items: center; color: #000; font-weight: 900; font-size: 16px;
+    }
+    .brand span { color: var(--accent); }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .pill {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: rgba(16, 185, 129, 0.14); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .key-pill {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+      background: #1e293b; color: #e2e8f0; border: 1px solid var(--border); transition: 0.15s;
+    }
+    .key-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-upgrade {
+      padding: 7px 14px; border-radius: 8px; border: none; cursor: pointer;
+      background: linear-gradient(135deg, #f59e0b, #f97316); color: #000; font-weight: 700; font-size: 13px;
+    }
+
+    main {
+      flex: 1; display: grid; grid-template-columns: 390px 1fr; gap: 16px;
+      padding: 14px 18px; max-width: 1500px; width: 100%; margin: 0 auto;
+    }
+    .sidebar {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; display: flex; flex-direction: column; gap: 12px; height: fit-content;
+    }
+    .sec-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: var(--muted); text-transform: uppercase;
+    }
+    .upload-box {
+      border: 1.5px dashed var(--border); border-radius: 10px; padding: 14px 12px;
+      text-align: center; cursor: pointer; background: rgba(255,255,255,0.02); transition: 0.2s;
+    }
+    .upload-box:hover { border-color: var(--accent); background: rgba(245, 158, 11, 0.04); }
+    .upload-title { font-size: 13px; font-weight: 700; }
+    .upload-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .file-badge {
+      display: inline-block; margin-top: 7px; padding: 3px 10px; border-radius: 6px;
+      background: rgba(245,158,11,0.16); color: var(--accent); font-size: 11px; font-weight: 700;
+    }
+
+    .wm-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--border);
+      font-size: 11px; color: var(--muted);
+    }
+    .wm-btn {
+      background: #253047; color: #fff; border: none; border-radius: 6px; padding: 4px 9px;
+      font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .wm-btn:hover { background: var(--accent); color: #000; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 10px; text-align: left; cursor: pointer; color: var(--text); transition: 0.15s;
+    }
+    .card:hover { border-color: #475569; }
+    .card.active { border-color: var(--accent); background: rgba(245, 158, 11, 0.10); }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+    .card-title { font-size: 12.5px; font-weight: 700; }
+    .card-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+    .badge { font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 99px; }
+    .b-free { background: rgba(16,185,129,0.18); color: #34d399; }
+    .b-ai { background: rgba(59,130,246,0.22); color: #60a5fa; }
+    .b-pro { background: rgba(245,158,11,0.2); color: #fbbf24; }
+    .b-ultra { background: rgba(168,85,247,0.22); color: #c084fc; }
+
+    .btn-gen {
+      width: 100%; padding: 12px; border-radius: 10px; border: none; cursor: pointer;
+      background: linear-gradient(135deg, #f59e0b, #ea580c); color: #000;
+      font-size: 14px; font-weight: 800; transition: 0.15s;
+    }
+    .btn-gen:disabled { opacity: 0.55; cursor: not-allowed; }
+    .err-box {
+      display: none; padding: 9px 11px; border-radius: 8px; font-size: 12px;
+      background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.45); color: #fca5a5;
+    }
+    .progress-wrap { display: none; flex-direction: column; gap: 5px; }
+    .progress-text { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--accent); font-weight: 700; }
+    .progress-bar-bg { width: 100%; height: 8px; border-radius: 99px; background: #1e293b; overflow: hidden; }
+    .progress-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #10b981); transition: width 0.25s; }
+
+    .preview-panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 560px;
+    }
+    .preview-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .preview-title { font-size: 14px; font-weight: 700; }
+    .preview-sub { font-size: 12px; color: var(--muted); }
+    .preview-btns { display: flex; gap: 8px; align-items: center; }
+    .btn-sec {
+      padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card);
+      color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; display: none;
+    }
+    .btn-dl {
+      padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(16,185,129,0.4);
+      background: rgba(16,185,129,0.16); color: #34d399; font-size: 12px; font-weight: 700;
+      cursor: pointer; text-decoration: none; display: none;
+    }
+
+    .canvas-stage {
+      flex: 1; border-radius: 12px; border: 1px solid var(--border); position: relative;
+      background-image: radial-gradient(#1f2937 1px, transparent 1px); background-size: 16px 16px;
+      display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 14px;
+    }
+    .empty-state { text-align: center; color: var(--muted); max-width: 320px; font-size: 13px; }
+    .loader-overlay {
+      position: absolute; inset: 0; background: rgba(11,14,20,0.78); backdrop-filter: blur(4px);
+      display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; z-index: 20;
+    }
+    .spinner {
+      width: 36px; height: 36px; border: 3px solid rgba(255,255,255,0.15);
+      border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Before / After Slider */
+    .compare-wrap {
+      position: relative; max-width: 100%; max-height: 520px; border-radius: 12px;
+      overflow: hidden; box-shadow: 0 12px 35px rgba(0,0,0,0.45); display: none; user-select: none;
+    }
+    .compare-wrap img { display: block; max-height: 500px; max-width: 100%; object-fit: contain; }
+    .compare-before {
+      position: absolute; inset: 0; width: 50%; overflow: hidden; border-right: 2px solid var(--accent);
+    }
+    .compare-before img { width: auto; height: 100%; max-width: none; object-fit: cover; }
+    .compare-label {
+      position: absolute; top: 10px; padding: 3px 8px; border-radius: 6px;
+      font-size: 11px; font-weight: 700; background: rgba(0,0,0,0.65); color: #fff; z-index: 5;
+    }
+    .lbl-before { left: 10px; }
+    .lbl-after { right: 10px; }
+    .compare-range {
+      position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; z-index: 10;
+    }
+    .single-full { max-height: 500px; max-width: 100%; border-radius: 12px; display: none; box-shadow: 0 12px 35px rgba(0,0,0,0.45); }
+
+    /* Bulk Live Grid */
+    .bulk-grid {
+      display: none; width: 100%; height: 100%; overflow-y: auto; max-height: 520px;
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; align-content: start;
+    }
+    .bulk-item {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; position: relative;
+    }
+    .bulk-item img { width: 100%; height: 145px; object-fit: cover; display: block; }
+    .bulk-cap { padding: 5px 7px; font-size: 10.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Modal */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+    }
+    .modal {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+      max-width: 440px; width: 100%; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .modal h3 { font-size: 17px; }
+    .plan-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .key-input-row { display: flex; gap: 8px; }
+    .key-input-row input {
+      flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0b0e14; color: #fff; font-size: 13px; text-transform: uppercase;
+    }
+    .btn-wa {
+      display: block; text-align: center; padding: 11px; border-radius: 10px; text-decoration: none;
+      background: #16a34a; color: #fff; font-weight: 700; font-size: 13.5px;
+    }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">S</div>
+      SnapStudio <span>1:1</span>
+    </div>
+    <div class="header-actions">
+      <button class="key-pill" id="keyStatusBtn">🔑 Enter Access Key</button>
+      <div class="pill">4 Engines Ready</div>
+      <button class="btn-upgrade" id="upgradeBtn">Upgrade $5</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="sidebar">
+      <div class="sec-head">
+        <span>1. Upload Photo(s)</span>
+        <span>Single or Bulk (50)</span>
+      </div>
+      <div class="upload-box" id="dropZone">
+        <input type="file" id="fileInput" accept="image/*" multiple hidden />
+        <div class="upload-title">Click to upload or drag &amp; drop</div>
+        <div class="upload-sub">JPG, PNG, WEBP — mobile photos supported</div>
+        <div class="file-badge" id="fileBadge" style="display:none;"></div>
+      </div>
+
+      <div class="wm-row">
+        <span id="wmStatus">Brand Watermark: None (Optional)</span>
+        <div>
+          <input type="file" id="wmInput" accept="image/png,image/webp" hidden />
+          <button class="wm-btn" id="wmBtn">+ Logo</button>
+          <button class="wm-btn" id="wmClearBtn" style="display:none;background:#7f1d1d;">✕</button>
+        </div>
+      </div>
+
+      <div class="sec-head"><span>2. Choose Studio Preset</span></div>
+      <div class="grid-2" id="presetGrid">
+        <button class="card active" data-preset="white-1x1">
+          <div class="card-title">1:1 Pure White</div>
+          <div class="card-sub">Amazon / Shopify</div>
+        </button>
+        <button class="card" data-preset="tiktok-3x4">
+          <div class="card-title">3:4 Borderless</div>
+          <div class="card-sub">TikTok Shop Hero</div>
+        </button>
+        <button class="card" data-preset="soft-neutral">
+          <div class="card-title">Soft Neutral</div>
+          <div class="card-sub">Clean Studio Gray</div>
+        </button>
+        <button class="card" data-preset="bokeh-blur">
+          <div class="card-title">Soft Bokeh Blur</div>
+          <div class="card-sub">Premium Depth</div>
+        </button>
+        <button class="card" data-preset="reels-9x16">
+          <div class="card-title">9:16 Reels / Shorts</div>
+          <div class="card-sub">TikTok / YT (1080×1920)</div>
+        </button>
+        <button class="card" data-preset="luxury-mix">
+          <div class="card-title">Auto Luxury Mix ✨</div>
+          <div class="card-sub">10 Rotating Studio Scenes</div>
+        </button>
+      </div>
+
+      <div class="sec-head"><span>3. Choose AI Engine</span></div>
+      <div class="grid-2" id="engineGrid">
+        <button class="card active" data-engine="standard">
+          <div class="card-top"><span class="card-title">Standard</span><span class="badge b-free">FREE</span></div>
+          <div class="card-sub">Local AI cutout + Auto-Angle</div>
+        </button>
+        <button class="card" data-engine="hf-free">
+          <div class="card-top"><span class="card-title">Studio Magic</span><span class="badge b-ai">FREE AI</span></div>
+          <div class="card-sub">HF hand removal &amp; relight</div>
+        </button>
+        <button class="card" data-engine="pro">
+          <div class="card-top"><span class="card-title">Studio Pro</span><span class="badge b-pro">1 CR</span></div>
+          <div class="card-sub">Fal.ai Bria sharp edges</div>
+        </button>
+        <button class="card" data-engine="ultra">
+          <div class="card-top"><span class="card-title">Studio Ultra</span><span class="badge b-ultra">2 CR</span></div>
+          <div class="card-sub">FLUX 3D pop &amp; luxury scenes</div>
+        </button>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-text">
+          <span id="progressLabel">Processing 0 / 0...</span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill"></div></div>
+      </div>
+
+      <button class="btn-gen" id="genBtn">Generate Studio Photo(s)</button>
+      <div class="err-box" id="errBox"></div>
+    </aside>
+
+    <section class="preview-panel">
+      <div class="preview-head">
+        <div>
+          <div class="preview-title">Studio Output Preview</div>
+          <div class="preview-sub" id="statusSub">Ready — upload a photo, choose preset &amp; engine</div>
+        </div>
+        <div class="preview-btns">
+          <button class="btn-sec" id="toggleCompareBtn">👁 Full View</button>
+          <a class="btn-dl" id="downloadBtn" download>⬇ Download HD</a>
+        </div>
+      </div>
+
+      <div class="canvas-stage">
+        <div class="loader-overlay" id="loader">
+          <div class="spinner"></div>
+          <div id="loaderText" style="font-size:13px;font-weight:600;">Processing Studio Shot...</div>
+        </div>
+
+        <div class="empty-state" id="emptyState">
+          <div style="font-size:28px;margin-bottom:8px;">✨</div>
+          <div style="font-weight:700;color:#fff;margin-bottom:4px;">Studio Canvas Ready</div>
+          Upload 1 photo for Before/After comparison, or select up to 50 photos for Live Bulk ZIP generation.
+        </div>
+
+        <div class="compare-wrap" id="compareWrap">
+          <span class="compare-label lbl-before">Before</span>
+          <span class="compare-label lbl-after">Studio AI</span>
+          <img id="afterImg" alt="After" />
+          <div class="compare-before" id="beforeClip">
+            <img id="beforeImg" alt="Before" />
+          </div>
+          <input type="range" min="0" max="100" value="50" class="compare-range" id="compareRange" />
+        </div>
+
+        <img id="singleFullImg" class="single-full" alt="Studio Result" />
+        <div class="bulk-grid" id="bulkGrid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Upgrade & Access Key Modal -->
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>💎 Upgrade &amp; Activate Credits</h3>
+        <button id="closeModalBtn" style="background:none;border:none;color:#9ca3af;font-size:18px;cursor:pointer;">✕</button>
+      </div>
+      <div class="plan-box">
+        <div>
+          <div style="font-weight:700;font-size:14px;">Starter Pack — 100 Credits</div>
+          <div style="font-size:11.5px;color:#9ca3af;">100 Pro or 50 Ultra 3D Luxury Shots • Bulk 50</div>
+        </div>
+        <div style="font-weight:800;color:#f59e0b;font-size:15px;">$5 / Rs.1400</div>
+      </div>
+      <div class="plan-box">
+        <div>
+          <div style="font-weight:700;font-size:14px;">Agency Pack — 350 Credits</div>
+          <div style="font-size:11.5px;color:#9ca3af;">Best for E-commerce Stores &amp; TikTok Sellers</div>
+        </div>
+        <div style="font-weight:800;color:#10b981;font-size:15px;">$15 / Rs.4200</div>
+      </div>
+
+      <div style="background:#161b26;border:1px solid #2d3748;border-radius:10px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+  <div>
+    <div style="font-size:11px;color:#94a3b8;font-weight:600;">NAYAPAY ACCOUNT (Transfer &amp; Send Screenshot)</div>
+    <div style="font-size:17px;font-weight:700;color:#fbbf24;letter-spacing:1px;">03330120088</div>
+  </div>
+  <button type="button" onclick="navigator.clipboard.writeText('03330120088');this.innerText='Copied!';setTimeout(()=>this.innerText='Copy',1500)" style="background:#f59e0b;color:#111827;border:none;border-radius:6px;padding:6px 12px;font-weight:700;font-size:12px;cursor:pointer;">Copy</button>
+</div>
+<a class="btn-wa" href="https://wa.me/923330120088?text=Assalam%20o%20Alaikum%2C%20maine%20NayaPay%20(03330120088)%20par%20payment%20kar%20di%20hai.%20Screenshot%20bhej%20raha%20hoon." target="_blank">
+        💬 Send Payment Screenshot on WhatsApp
+      </a>
+
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div style="font-size:12px;color:#9ca3af;margin-bottom:6px;">Already have an Access Key? Activate below:</div>
+        <div class="key-input-row">
+          <input type="text" id="accessKeyInput" placeholder="SNAP-XXXX-XXXX" />
+          <button class="btn-upgrade" id="activateKeyBtn">Activate</button>
+        </div>
+        <div id="keyMsg" style="font-size:11.5px;margin-top:6px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let selectedFiles = [];
+    let watermarkFile = null;
+    let selectedPreset = 'white-1x1';
+    let selectedEngine = 'standard';
+    let activeKey = localStorage.getItem('snapstudio_key') || '';
+    let isCompareMode = true;
+    let latestBulkZipUrl = null;
+
+    const $ = id => document.getElementById(id);
+
+    // Sync Access Key on load
+    async function refreshKeyStatus(keyToCheck) {
+      if (!keyToCheck) {
+        $('keyStatusBtn').textContent = '🔑 Enter Access Key';
+        return;
+      }
+      try {
+        const r = await fetch('/api/key-status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accessKey: keyToCheck })
+        });
+        const d = await r.json();
+        if (d.ok) {
+          activeKey = d.key;
+          localStorage.setItem('snapstudio_key', activeKey);
+          $('keyStatusBtn').textContent = `💎 ${d.credits} Credits`;
+          $('accessKeyInput').value = activeKey;
+          $('keyMsg').style.color = '#34d399';
+          $('keyMsg').textContent = `Active: ${d.label} (${d.credits} credits left)`;
+        } else {
+          $('keyMsg').style.color = '#f87171';
+          $('keyMsg').textContent = d.error || 'Invalid key';
+        }
+      } catch {}
+    }
+    if (activeKey) refreshKeyStatus(activeKey);
+
+    // Modal controls
+    $('upgradeBtn').onclick = $('keyStatusBtn').onclick = () => $('modalBg').style.display = 'flex';
+    $('closeModalBtn').onclick = () => $('modalBg').style.display = 'none';
+    $('activateKeyBtn').onclick = () => refreshKeyStatus($('accessKeyInput').value.trim());
+
+    // Preset & Engine selectors
+    document.querySelectorAll('#presetGrid .card').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('#presetGrid .card').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedPreset = btn.dataset.preset;
+      };
+    });
+    document.querySelectorAll('#engineGrid .card').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('#engineGrid .card').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedEngine = btn.dataset.engine;
+      };
+    });
+
+    // File Upload
+    $('dropZone').onclick = () => $('fileInput').click();
+    $('fileInput').onchange = e => handleFiles(e.target.files);
+    $('dropZone').ondragover = e => { e.preventDefault(); $('dropZone').style.borderColor = '#f59e0b'; };
+    $('dropZone').ondragleave = () => $('dropZone').style.borderColor = '';
+    $('dropZone').ondrop = e => {
+      e.preventDefault(); $('dropZone').style.borderColor = '';
+      handleFiles(e.dataTransfer.files);
+    };
+
+    function handleFiles(fileList) {
+      selectedFiles = Array.from(fileList).slice(0, 50);
+      if (!selectedFiles.length) return;
+      $('fileBadge').style.display = 'inline-block';
+      $('fileBadge').textContent = selectedFiles.length === 1
+        ? `Selected: ${selectedFiles[0].name}`
+        : `${selectedFiles.length} photos selected (Live Bulk ZIP)`;
+      $('errBox').style.display = 'none';
+    }
+
+    // Watermark upload
+    $('wmBtn').onclick = () => $('wmInput').click();
+    $('wmInput').onchange = e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      watermarkFile = f;
+      $('wmStatus').textContent = `Logo: ${f.name}`;
+      $('wmClearBtn').style.display = 'inline-block';
+    };
+    $('wmClearBtn').onclick = () => {
+      watermarkFile = null;
+      $('wmInput').value = '';
+      $('wmStatus').textContent = 'Brand Watermark: None (Optional)';
+      $('wmClearBtn').style.display = 'none';
+    };
+
+    // Before/After Slider
+    $('compareRange').oninput = e => {
+      $('beforeClip').style.width = `${e.target.value}%`;
+    };
+    $('toggleCompareBtn').onclick = () => {
+      isCompareMode = !isCompareMode;
+      $('compareWrap').style.display = isCompareMode ? 'block' : 'none';
+      $('singleFullImg').style.display = isCompareMode ? 'none' : 'block';
+      $('toggleCompareBtn').textContent = isCompareMode ? '👁 Full View' : '⇄ Compare Slider';
+    };
+
+    function showError(msg) {
+      $('errBox').textContent = msg;
+      $('errBox').style.display = 'block';
+    }
+
+    // Main Generate Handler
+    $('genBtn').onclick = async () => {
+      if (!selectedFiles.length) return showError('Please upload at least 1 product photo first.');
+      $('errBox').style.display = 'none';
+      $('genBtn').disabled = true;
+      $('emptyState').style.display = 'none';
+      $('downloadBtn').style.display = 'none';
+      $('toggleCompareBtn').style.display = 'none';
+
+      // === SINGLE PHOTO MODE ===
+      if (selectedFiles.length === 1) {
+        $('bulkGrid').style.display = 'none';
+        $('progressWrap').style.display = 'none';
+        $('loader').style.display = 'flex';
+        $('loaderText').textContent = selectedEngine === 'hf-free'
+          ? 'Connecting to Hugging Face GPU (15–30s)...'
+          : 'Generating Studio Hero Shot...';
+
+        try {
+          const fd = new FormData();
+          fd.append('image', selectedFiles[0]);
+          if (watermarkFile) fd.append('watermark', watermarkFile);
+          fd.append('preset', selectedPreset);
+          fd.append('engine', selectedEngine);
+          fd.append('accessKey', activeKey);
+
+          const resp = await fetch('/api/process-single', { method: 'POST', body: fd });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || 'Processing failed');
+
+          if (data.remainingCredits !== null && data.remainingCredits !== undefined) {
+            $('keyStatusBtn').textContent = `💎 ${data.remainingCredits} Credits`;
+          }
+
+          const beforeUrl = URL.createObjectURL(selectedFiles[0]);
+          $('beforeImg').src = beforeUrl;
+          $('afterImg').src = data.dataUrl;
+          $('singleFullImg').src = data.dataUrl;
+
+          $('compareRange').value = 50;
+          $('beforeClip').style.width = '50%';
+          isCompareMode = true;
+          $('compareWrap').style.display = 'block';
+          $('singleFullImg').style.display = 'none';
+          $('toggleCompareBtn').style.display = 'inline-block';
+          $('toggleCompareBtn').textContent = '👁 Full View';
+
+          $('downloadBtn').href = data.dataUrl;
+          $('downloadBtn').download = data.filename;
+          $('downloadBtn').textContent = '⬇ Download HD';
+          $('downloadBtn').style.display = 'inline-block';
+          $('statusSub').textContent = `Done • Engine: ${selectedEngine.toUpperCase()} • Preset: ${selectedPreset}`;
+        } catch (err) {
+          showError(err.message);
+        } finally {
+          $('loader').style.display = 'none';
+          $('genBtn').disabled = false;
+        }
+        return;
+      }
+
+      // === LIVE BULK MODE (Sequential + Progress Bar + JSZip) ===
+      $('compareWrap').style.display = 'none';
+      $('singleFullImg').style.display = 'none';
+      $('bulkGrid').innerHTML = '';
+      $('bulkGrid').style.display = 'grid';
+      $('progressWrap').style.display = 'flex';
+
+      const zip = new JSZip();
+      let successCount = 0;
+      const total = selectedFiles.length;
+
+      for (let i = 0; i < total; i++) {
+        const pct = Math.round(((i) / total) * 100);
+        $('progressLabel').textContent = `Processing ${i + 1} / ${total}...`;
+        $('progressPct').textContent = `${pct}%`;
+        $('progressFill').style.width = `${pct}%`;
+        $('statusSub').textContent = `Live Bulk: Processing photo ${i + 1} of ${total} (${selectedPreset})...`;
+
+        try {
+          const fd = new FormData();
+          fd.append('image', selectedFiles[i]);
+          if (watermarkFile) fd.append('watermark', watermarkFile);
+          fd.append('preset', selectedPreset);
+          fd.append('engine', selectedEngine);
+          fd.append('sceneIndex', i);
+          fd.append('accessKey', activeKey);
+
+          const resp = await fetch('/api/process-single', { method: 'POST', body: fd });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || `Photo ${i + 1} failed`);
+
+          if (data.remainingCredits !== null && data.remainingCredits !== undefined) {
+            $('keyStatusBtn').textContent = `💎 ${data.remainingCredits} Credits`;
+          }
+
+          const base64Data = data.dataUrl.split(',')[1];
+          zip.file(`${i + 1}_${data.filename}`, base64Data, { base64: true });
+          successCount++;
+
+          const card = document.createElement('div');
+          card.className = 'bulk-item';
+          card.innerHTML = `<img src="${data.dataUrl}" /><div class="bulk-cap">#${i + 1} ${selectedFiles[i].name}</div>`;
+          $('bulkGrid').appendChild(card);
+        } catch (err) {
+          showError(`Stopped at photo ${i + 1}: ${err.message}`);
+          break;
+        }
+      }
+
+      $('progressLabel').textContent = `Completed ${successCount} / ${total}`;
+      $('progressPct').textContent = '100%';
+      $('progressFill').style.width = '100%';
+
+      if (successCount > 0) {
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        if (latestBulkZipUrl) URL.revokeObjectURL(latestBulkZipUrl);
+        latestBulkZipUrl = URL.createObjectURL(zipBlob);
+
+        $('downloadBtn').href = latestBulkZipUrl;
+        $('downloadBtn').download = `SnapStudio_${selectedEngine}_${selectedPreset}_${successCount}pack.zip`;
+        $('downloadBtn').textContent = `⬇ Download ZIP (${successCount})`;
+        $('downloadBtn').style.display = 'inline-block';
+        $('statusSub').textContent = `Bulk Ready! ${successCount} studio photos packed into ZIP.`;
+        $('downloadBtn').click();
+      }
+      $('genBtn').disabled = false;
+    };
+  </script>
+</body>
+</html>
