@@ -673,6 +673,19 @@
       return canvas.toDataURL('image/jpeg', 0.95);
     }
 
+
+    let _imglyFn = null;
+    async function localCutout(file, statusEl) {
+      if (!_imglyFn) {
+        if (statusEl) statusEl.textContent = 'Loading Local AI (1st time)...';
+        const m = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm');
+        _imglyFn = m.removeBackground || m.default;
+      }
+      if (statusEl) statusEl.textContent = 'Cutting out product locally...';
+      const blob = await _imglyFn(file);
+      return URL.createObjectURL(blob);
+    }
+
     // Main Generate Handler
     $('genBtn').onclick = async () => {
       if (!selectedFiles.length) return showError('Please upload at least 1 product photo first.');
@@ -692,15 +705,21 @@
           : 'Generating Studio Hero Shot...';
 
         try {
-          const compressedDataUrl = await fileToCompressedDataUrl(selectedFiles[0]);
-          const data = await callEdge({
-            action: 'process',
-            imageDataUrl: compressedDataUrl,
-            preset: selectedPreset,
-            engine: selectedEngine,
-            sceneIndex: 0,
-            accessKey: activeKey
-          });
+          let data;
+          if (selectedEngine === 'standard') {
+            const cutUrl = await localCutout(selectedFiles[0], $('loaderText'));
+            data = { mode: 'cutout', imageDataUrl: cutUrl, remainingCredits: null };
+          } else {
+            const compressedDataUrl = await fileToCompressedDataUrl(selectedFiles[0]);
+            data = await callEdge({
+              action: 'process',
+              imageDataUrl: compressedDataUrl,
+              preset: selectedPreset,
+              engine: selectedEngine,
+              sceneIndex: 0,
+              accessKey: activeKey
+            });
+          }
 
           if (data.remainingCredits !== null && data.remainingCredits !== undefined) {
             $('keyStatusBtn').textContent = `💎 ${data.remainingCredits} Credits`;
@@ -755,15 +774,21 @@
         $('statusSub').textContent = `Live Bulk: Processing photo ${i + 1} of ${total} (${selectedPreset})...`;
 
         try {
-          const compressedDataUrl = await fileToCompressedDataUrl(selectedFiles[i]);
-          const data = await callEdge({
-            action: 'process',
-            imageDataUrl: compressedDataUrl,
-            preset: selectedPreset,
-            engine: selectedEngine,
-            sceneIndex: i,
-            accessKey: activeKey
-          });
+          let data;
+          if (selectedEngine === 'standard') {
+            const cutUrl = await localCutout(selectedFiles[i], $('progressLabel'));
+            data = { mode: 'cutout', imageDataUrl: cutUrl, remainingCredits: null };
+          } else {
+            const compressedDataUrl = await fileToCompressedDataUrl(selectedFiles[i]);
+            data = await callEdge({
+              action: 'process',
+              imageDataUrl: compressedDataUrl,
+              preset: selectedPreset,
+              engine: selectedEngine,
+              sceneIndex: i,
+              accessKey: activeKey
+            });
+          }
 
           if (data.remainingCredits !== null && data.remainingCredits !== undefined) {
             $('keyStatusBtn').textContent = `💎 ${data.remainingCredits} Credits`;
