@@ -674,16 +674,21 @@
     }
 
 
-    let _imglyFn = null;
+    let _segPipe = null;
     async function localCutout(file, statusEl) {
-      if (!_imglyFn) {
-        if (statusEl) statusEl.textContent = 'Loading Local AI (1st time)...';
-        const m = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/+esm');
-        _imglyFn = m.removeBackground || m.default;
+      if (!_segPipe) {
+        if (statusEl) statusEl.textContent = 'Loading AI Model (~25MB, 1st time)...';
+        const { pipeline } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.3/+esm');
+        _segPipe = await pipeline('background-removal', 'Xenova/modnet');
       }
-      if (statusEl) statusEl.textContent = 'Cutting out product locally...';
-      const blob = await _imglyFn(file, { publicPath: 'https://cdn.jsdelivr.net/npm/@imgly/background-removal-data@1.4.5/dist/', model: 'small' });
-      return URL.createObjectURL(blob);
+      if (statusEl) statusEl.textContent = 'Cutting out product...';
+      const imgUrl = URL.createObjectURL(file);
+      try {
+        const out = await _segPipe(imgUrl);
+        return out[0].toCanvas().toDataURL('image/png');
+      } finally {
+        URL.revokeObjectURL(imgUrl);
+      }
     }
 
     // Main Generate Handler
