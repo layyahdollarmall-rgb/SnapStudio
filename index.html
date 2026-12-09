@@ -685,7 +685,7 @@
       const imgUrl = URL.createObjectURL(file);
       try {
         const out = await _segPipe(imgUrl);
-        return out[0].toCanvas().toDataURL('image/png');
+        return URL.createObjectURL(await out[0].toBlob());
       } finally {
         URL.revokeObjectURL(imgUrl);
       }
