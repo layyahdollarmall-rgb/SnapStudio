@@ -383,7 +383,8 @@
     </div>
   </div>
 
-  <script>
+    <script>
+    const API_URL = "https://sybbjpjbrsxbvcwnoboe.supabase.co/functions/v1/snapstudio-api";
     let selectedFiles = [];
     let watermarkFile = null;
     let selectedPreset = 'white-1x1';
@@ -394,6 +395,19 @@
 
     const $ = id => document.getElementById(id);
 
+    async function callEdge(payload) {
+      const r = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const text = await r.text();
+      let data = {};
+      try { data = JSON.parse(text); } catch { throw new Error('Server busy, please try again.'); }
+      if (!r.ok || data.ok === false) throw new Error(data.error || 'Request failed');
+      return data;
+    }
+
     // Sync Access Key on load
     async function refreshKeyStatus(keyToCheck) {
       if (!keyToCheck) {
@@ -401,24 +415,17 @@
         return;
       }
       try {
-        const r = await fetch('/api/key-status', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ accessKey: keyToCheck })
-        });
-        const d = await r.json();
-        if (d.ok) {
-          activeKey = d.key;
-          localStorage.setItem('snapstudio_key', activeKey);
-          $('keyStatusBtn').textContent = `💎 ${d.credits} Credits`;
-          $('accessKeyInput').value = activeKey;
-          $('keyMsg').style.color = '#34d399';
-          $('keyMsg').textContent = `Active: ${d.label} (${d.credits} credits left)`;
-        } else {
-          $('keyMsg').style.color = '#f87171';
-          $('keyMsg').textContent = d.error || 'Invalid key';
-        }
-      } catch {}
+        const d = await callEdge({ action: 'key-status', accessKey: keyToCheck });
+        activeKey = d.key;
+        localStorage.setItem('snapstudio_key', activeKey);
+        $('keyStatusBtn').textContent = `💎 ${d.credits} Credits`;
+        $('accessKeyInput').value = activeKey;
+        $('keyMsg').style.color = '#34d399';
+        $('keyMsg').textContent = `Active: ${d.label} (${d.credits} credits left)`;
+      } catch (err) {
+        $('keyMsg').style.color = '#f87171';
+        $('keyMsg').textContent = err.message || 'Invalid key';
+      }
     }
     if (activeKey) refreshKeyStatus(activeKey);
 
@@ -495,6 +502,177 @@
       $('errBox').style.display = 'block';
     }
 
+    // Compress uploaded file to clean JPEG DataURL (max 1400px)
+    function fileToCompressedDataUrl(file, maxDim = 1400) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let { width: w, height: h } = img;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round(h * (maxDim / w)); w = maxDim; }
+            else { w = Math.round(w * (maxDim / h)); h = maxDim; }
+          }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(c.toDataURL('image/jpeg', 0.92));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Invalid image file')); };
+        img.src = url;
+      });
+    }
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    // Client-Side 1:1 Studio Canvas Renderer (Zero Server RAM)
+    async function renderFinalStudioImage(aiDataUrl, mode, preset, sceneIndex, wmFile) {
+      const dims = preset === 'tiktok-3x4' ? { w: 1080, h: 1440 }
+                 : preset === 'reels-9x16' ? { w: 1080, h: 1920 }
+                 : { w: 1080, h: 1080 };
+
+      const canvas = document.createElement('canvas');
+      canvas.width = dims.w;
+      canvas.height = dims.h;
+      const ctx = canvas.getContext('2d');
+      const img = await loadImage(aiDataUrl);
+
+      if (mode === 'full') {
+        if (preset === 'white-1x1' || preset === 'tiktok-3x4' || preset === 'reels-9x16') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, dims.w, dims.h);
+          const scale = Math.min((dims.w * 0.92) / img.width, (dims.h * 0.92) / img.height);
+          const dw = Math.round(img.width * scale);
+          const dh = Math.round(img.height * scale);
+          ctx.drawImage(img, Math.round((dims.w - dw) / 2), Math.round((dims.h - dh) / 2), dw, dh);
+        } else {
+          const scale = Math.max(dims.w / img.width, dims.h / img.height);
+          const dw = Math.round(img.width * scale);
+          const dh = Math.round(img.height * scale);
+          ctx.drawImage(img, Math.round((dims.w - dw) / 2), Math.round((dims.h - dh) / 2), dw, dh);
+        }
+      } else {
+        // Cutout mode: draw studio backdrop + 3-layer shadow + trimmed product
+        const themes = [
+          { wt: '#8c6239', wm: '#c99e72', ft: '#b88b5e', fb: '#6b4524', gl: '#fff3e0' },
+          { wt: '#5b86a6', wm: '#a7cce0', ft: '#8bb4cc', fb: '#466a85', gl: '#f0f9ff' },
+          { wt: '#0f1115', wm: '#262b33', ft: '#1c2026', fb: '#090b0e', gl: '#94a3b8' },
+          { wt: '#b5a898', wm: '#e8dfd5', ft: '#d6cbbd', fb: '#998c7c', gl: '#ffffff' },
+          { wt: '#5e5a55', wm: '#a39d95', ft: '#262626', fb: '#0d0d0d', gl: '#f5f0eb' },
+          { wt: '#5c361b', wm: '#a86e42', ft: '#7a4722', fb: '#381e0c', gl: '#ffdfba' },
+          { wt: '#6b5335', wm: '#bd9a6d', ft: '#8f6c43', fb: '#4a351d', gl: '#fff4d6' },
+          { wt: '#69361e', wm: '#ba724c', ft: '#945332', fb: '#4a2310', gl: '#ffe4cc' },
+          { wt: '#a69d91', wm: '#ded8ce', ft: '#ccc4b8', fb: '#8c8376', gl: '#ffffff' },
+          { wt: '#8f6c6a', wm: '#d6b6b4', ft: '#bd9896', fb: '#6e4e4c', gl: '#fff0f0' }
+        ];
+
+        if (preset === 'white-1x1' || preset === 'tiktok-3x4' || preset === 'reels-9x16') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, dims.w, dims.h);
+        } else if (preset === 'neutral-gray') {
+          const g = ctx.createRadialGradient(dims.w * 0.5, dims.h * 0.45, 40, dims.w * 0.5, dims.h * 0.5, dims.w * 0.75);
+          g.addColorStop(0, '#f8fafc');
+          g.addColorStop(1, '#cbd5e1');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, dims.w, dims.h);
+        } else {
+          const t = preset === 'luxury-mix' ? themes[sceneIndex % themes.length]
+                  : { wt: '#94a3b8', wm: '#e2e8f0', ft: '#cbd5e1', fb: '#64748b', gl: '#ffffff' };
+          const hy = Math.round(dims.h * 0.73);
+          const wg = ctx.createLinearGradient(0, 0, 0, hy);
+          wg.addColorStop(0, t.wt); wg.addColorStop(0.6, t.wm); wg.addColorStop(1, t.wt);
+          ctx.fillStyle = wg;
+          ctx.fillRect(0, 0, dims.w, hy);
+
+          const fg = ctx.createLinearGradient(0, hy, 0, dims.h);
+          fg.addColorStop(0, t.ft); fg.addColorStop(1, t.fb);
+          ctx.fillStyle = fg;
+          ctx.fillRect(0, hy, dims.w, dims.h - hy);
+
+          const hg = ctx.createRadialGradient(dims.w * 0.5, dims.h * 0.46, 20, dims.w * 0.5, dims.h * 0.46, dims.w * 0.48);
+          hg.addColorStop(0, 'rgba(255,255,255,0.45)');
+          hg.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = hg;
+          ctx.fillRect(0, 0, dims.w, dims.h);
+        }
+
+        // Trim transparent pixels around cutout
+        const tmp = document.createElement('canvas');
+        tmp.width = img.width; tmp.height = img.height;
+        const tctx = tmp.getContext('2d');
+        tctx.drawImage(img, 0, 0);
+        const px = tctx.getImageData(0, 0, tmp.width, tmp.height).data;
+        let minX = tmp.width, minY = tmp.height, maxX = 0, maxY = 0;
+        for (let y = 0; y < tmp.height; y++) {
+          for (let x = 0; x < tmp.width; x++) {
+            if (px[(y * tmp.width + x) * 4 + 3] > 18) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX <= minX || maxY <= minY) { minX = 0; minY = 0; maxX = tmp.width; maxY = tmp.height; }
+        const cw = maxX - minX + 1;
+        const ch = maxY - minY + 1;
+
+        const maxProdW = dims.w * 0.76;
+        const maxProdH = dims.h * 0.74;
+        const scale = Math.min(maxProdW / cw, maxProdH / ch);
+        const dw = Math.round(cw * scale);
+        const dh = Math.round(ch * scale);
+        const dx = Math.round((dims.w - dw) / 2);
+        const dy = Math.round((dims.h * 0.86) - dh);
+
+        // Grounded commercial shadow
+        const sy = dy + dh - 6;
+        const sg = ctx.createRadialGradient(dims.w * 0.5, sy, 10, dims.w * 0.5, sy, dw * 0.55);
+        sg.addColorStop(0, 'rgba(0,0,0,0.42)');
+        sg.addColorStop(0.55, 'rgba(0,0,0,0.14)');
+        sg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.save();
+        ctx.translate(dims.w * 0.5, sy);
+        ctx.scale(1, 0.16);
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(0, 0, dw * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.drawImage(tmp, minX, minY, cw, ch, dx, dy, dw, dh);
+      }
+
+      // Apply optional brand watermark
+      if (wmFile) {
+        const wmUrl = URL.createObjectURL(wmFile);
+        try {
+          const wmImg = await loadImage(wmUrl);
+          const wmW = Math.round(dims.w * 0.16);
+          const wmH = Math.round(wmImg.height * (wmW / wmImg.width));
+          ctx.globalAlpha = 0.85;
+          ctx.drawImage(wmImg, dims.w - wmW - 28, dims.h - wmH - 28, wmW, wmH);
+          ctx.globalAlpha = 1.0;
+        } finally {
+          URL.revokeObjectURL(wmUrl);
+        }
+      }
+
+      return canvas.toDataURL('image/jpeg', 0.95);
+    }
+
     // Main Generate Handler
     $('genBtn').onclick = async () => {
       if (!selectedFiles.length) return showError('Please upload at least 1 product photo first.');
@@ -514,25 +692,27 @@
           : 'Generating Studio Hero Shot...';
 
         try {
-          const fd = new FormData();
-          fd.append('image', selectedFiles[0]);
-          if (watermarkFile) fd.append('watermark', watermarkFile);
-          fd.append('preset', selectedPreset);
-          fd.append('engine', selectedEngine);
-          fd.append('accessKey', activeKey);
-
-          const resp = await fetch('/api/process-single', { method: 'POST', body: fd });
-          const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || 'Processing failed');
+          const compressedDataUrl = await fileToCompressedDataUrl(selectedFiles[0]);
+          const data = await callEdge({
+            action: 'process',
+            imageDataUrl: compressedDataUrl,
+            preset: selectedPreset,
+            engine: selectedEngine,
+            sceneIndex: 0,
+            accessKey: activeKey
+          });
 
           if (data.remainingCredits !== null && data.remainingCredits !== undefined) {
             $('keyStatusBtn').textContent = `💎 ${data.remainingCredits} Credits`;
           }
 
+          const finalDataUrl = await renderFinalStudioImage(data.imageDataUrl, data.mode, selectedPreset, 0, watermarkFile);
+          const baseName = selectedFiles[0].name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+
           const beforeUrl = URL.createObjectURL(selectedFiles[0]);
           $('beforeImg').src = beforeUrl;
-          $('afterImg').src = data.dataUrl;
-          $('singleFullImg').src = data.dataUrl;
+          $('afterImg').src = finalDataUrl;
+          $('singleFullImg').src = finalDataUrl;
 
           $('compareRange').value = 50;
           $('beforeClip').style.width = '50%';
@@ -542,8 +722,8 @@
           $('toggleCompareBtn').style.display = 'inline-block';
           $('toggleCompareBtn').textContent = '👁 Full View';
 
-          $('downloadBtn').href = data.dataUrl;
-          $('downloadBtn').download = data.filename;
+          $('downloadBtn').href = finalDataUrl;
+          $('downloadBtn').download = `${baseName}_${selectedEngine}_${selectedPreset}.jpg`;
           $('downloadBtn').textContent = '⬇ Download HD';
           $('downloadBtn').style.display = 'inline-block';
           $('statusSub').textContent = `Done • Engine: ${selectedEngine.toUpperCase()} • Preset: ${selectedPreset}`;
@@ -568,36 +748,36 @@
       const total = selectedFiles.length;
 
       for (let i = 0; i < total; i++) {
-        const pct = Math.round(((i) / total) * 100);
+        const pct = Math.round((i / total) * 100);
         $('progressLabel').textContent = `Processing ${i + 1} / ${total}...`;
         $('progressPct').textContent = `${pct}%`;
         $('progressFill').style.width = `${pct}%`;
         $('statusSub').textContent = `Live Bulk: Processing photo ${i + 1} of ${total} (${selectedPreset})...`;
 
         try {
-          const fd = new FormData();
-          fd.append('image', selectedFiles[i]);
-          if (watermarkFile) fd.append('watermark', watermarkFile);
-          fd.append('preset', selectedPreset);
-          fd.append('engine', selectedEngine);
-          fd.append('sceneIndex', i);
-          fd.append('accessKey', activeKey);
-
-          const resp = await fetch('/api/process-single', { method: 'POST', body: fd });
-          const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || `Photo ${i + 1} failed`);
+          const compressedDataUrl = await fileToCompressedDataUrl(selectedFiles[i]);
+          const data = await callEdge({
+            action: 'process',
+            imageDataUrl: compressedDataUrl,
+            preset: selectedPreset,
+            engine: selectedEngine,
+            sceneIndex: i,
+            accessKey: activeKey
+          });
 
           if (data.remainingCredits !== null && data.remainingCredits !== undefined) {
             $('keyStatusBtn').textContent = `💎 ${data.remainingCredits} Credits`;
           }
 
-          const base64Data = data.dataUrl.split(',')[1];
-          zip.file(`${i + 1}_${data.filename}`, base64Data, { base64: true });
+          const finalDataUrl = await renderFinalStudioImage(data.imageDataUrl, data.mode, selectedPreset, i, watermarkFile);
+          const baseName = selectedFiles[i].name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+          const base64Data = finalDataUrl.split(',')[1];
+          zip.file(`${i + 1}_${baseName}_${selectedEngine}_${selectedPreset}.jpg`, base64Data, { base64: true });
           successCount++;
 
           const card = document.createElement('div');
           card.className = 'bulk-item';
-          card.innerHTML = `<img src="${data.dataUrl}" /><div class="bulk-cap">#${i + 1} ${selectedFiles[i].name}</div>`;
+          card.innerHTML = `<img src="${finalDataUrl}" /><div class="bulk-cap">#${i + 1} ${selectedFiles[i].name}</div>`;
           $('bulkGrid').appendChild(card);
         } catch (err) {
           showError(`Stopped at photo ${i + 1}: ${err.message}`);

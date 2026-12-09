@@ -40,9 +40,9 @@
   <script>
     const getPass = () => document.getElementById('pass').value;
     async function loadAllKeys() {
-      const r = await fetch('/api/admin/keys', {
+      const r = await fetch('https://sybbjpjbrsxbvcwnoboe.supabase.co/functions/v1/snapstudio-api', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: getPass() })
+        body: JSON.stringify({ action: 'admin-keys', password: getPass() })
       });
       const d = await r.json();
       if (!r.ok) return alert(d.error || 'Login failed');
@@ -59,10 +59,10 @@
       });
     }
     async function createKey() {
-      const r = await fetch('/api/admin/create-key', {
+      const r = await fetch('https://sybbjpjbrsxbvcwnoboe.supabase.co/functions/v1/snapstudio-api', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          password: getPass(),
+          action: 'admin-create-key', password: getPass(),
           label: document.getElementById('label').value || 'Client',
           credits: document.getElementById('credits').value
         })
@@ -75,9 +75,9 @@
     }
     async function delKey(key) {
       if (!confirm('Delete ' + key + '?')) return;
-      await fetch('/api/admin/delete-key', {
+      await fetch('https://sybbjpjbrsxbvcwnoboe.supabase.co/functions/v1/snapstudio-api', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: getPass(), key })
+        body: JSON.stringify({ action: 'admin-create-key', password: getPass(), key })
       });
       loadAllKeys();
     }
